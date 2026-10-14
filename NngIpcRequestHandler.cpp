@@ -149,7 +149,7 @@ bool RequestHandler::recv(uint8_t **payload, size_t *payload_len)
 
     size_t msglen = nng_msg_len(m_msg);
     uint8_t *pmsg = NULL;
-    if (msglen != 0) {
+    if (payload && msglen != 0) {
         pmsg = (uint8_t *)malloc(msglen);
         if (!pmsg) {
             nng_msg_free(m_msg);

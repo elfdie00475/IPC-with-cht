@@ -29,6 +29,8 @@ public:
 
     bool send(void);
 
+    // Outputs are optional. Returned nonempty payload is malloc-owned by the
+    // caller; a discarded payload is consumed without allocating a copy.
     bool recv(uint8_t **payload, size_t *payload_len);
 
 private:
