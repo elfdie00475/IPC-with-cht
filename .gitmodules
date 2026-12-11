@@ -1,0 +1,3 @@
+[submodule "thrid_party/nng"]
+	path = thrid_party/nng
+	url = https://github.com/nanomsg/nng.git

@@ -1,9 +1,9 @@
 build/
+target/
 output/
 **/build/
 implement/cht_p2pagent/
 implement/zwsystemInterface/
-prebuild/
 tests/
 tests/**
 tests/CMakeLists.txt

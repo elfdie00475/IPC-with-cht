@@ -1,5 +1,10 @@
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.15)
 project(NNG-IPC)
+
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
+    set(CMAKE_INSTALL_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/target" CACHE PATH "Install directory" FORCE)
+endif()
+include(GNUInstallDirs)
 
 option(BUILD_TEST "In test compile." OFF)
 
@@ -19,7 +24,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(NNGIPC_DIR_PATH "/tmp/nngipc/" CACHE STRING "set ipc folder path")
 string(REGEX REPLACE "/+$" "" NNGIPC_DIR_PATH_BASE "${NNGIPC_DIR_PATH}")
 set(NNGIPC_DIR_PATH "${NNGIPC_DIR_PATH_BASE}/" CACHE STRING "set ipc folder path" FORCE)
-set(PREBUILD_DIR "${CMAKE_CURRENT_SOURCE_DIR}/prebuild" CACHE PATH "set prebuild folder path" )
+set(NNGIPC_NNG_ROOT "" CACHE PATH "Use the NNG installed with the target SDK")
 option(BUILD_EXAMPLES "build examples" OFF)
 
 if (INCLUDE_OUTPUT_PATH)
@@ -31,15 +36,30 @@ set(NNGIPC_CONFIG_HEADER "${INCLUDE_OUTPUT_PATH}/nngipc/NngIpcConfig.h")
 configure_file(NngIpcConfig.h.in "${NNGIPC_CONFIG_HEADER}" @ONLY)
 include_directories(${INCLUDE_OUTPUT_PATH})
 
-# using this way to above compiler to link the wrong libc.so.6
-macro(ADD_PREBUILD_LIB)
-add_library(${ARGV0} SHARED IMPORTED GLOBAL)
-set_target_properties(${ARGV0} PROPERTIES
-    IMPORTED_LOCATION ${PREBUILD_DIR}/lib/lib${ARGV0}.so
-    INTERFACE_INCLUDE_DIRECTORIES ${PREBUILD_DIR}/include/)
-endmacro()
-
-ADD_PREBUILD_LIB(nng)
+if(NNGIPC_NNG_ROOT)
+    if(NOT EXISTS "${NNGIPC_NNG_ROOT}/include/nng/nng.h" OR
+       NOT EXISTS "${NNGIPC_NNG_ROOT}/lib/libnng.so")
+        message(FATAL_ERROR "NNG headers or library missing under NNGIPC_NNG_ROOT=${NNGIPC_NNG_ROOT}")
+    endif()
+    add_library(nng SHARED IMPORTED GLOBAL)
+    set_target_properties(nng PROPERTIES
+        IMPORTED_LOCATION "${NNGIPC_NNG_ROOT}/lib/libnng.so"
+        INTERFACE_INCLUDE_DIRECTORIES "${NNGIPC_NNG_ROOT}/include")
+else()
+    if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/thrid_party/nng/CMakeLists.txt")
+        message(FATAL_ERROR "NNG submodule is missing. Run git submodule update --init -- thrid_party/nng in the ipchandler repository.")
+    endif()
+    set(BUILD_SHARED_LIBS ON)
+    set(NNG_TESTS OFF)
+    set(NNG_TOOLS OFF)
+    set(NNG_ENABLE_NNGCAT OFF)
+    # NNG's exported target must be independent of caller link_libraries().
+    get_property(ipc_parent_link_libraries DIRECTORY PROPERTY LINK_LIBRARIES)
+    set_property(DIRECTORY PROPERTY LINK_LIBRARIES "")
+    add_subdirectory(thrid_party/nng)
+    set_property(DIRECTORY PROPERTY LINK_LIBRARIES "${ipc_parent_link_libraries}")
+    set_target_properties(nng PROPERTIES INSTALL_RPATH "")
+endif()
 
 add_library(nngipc_handler SHARED
     NngIpcResponseHandler.cpp
@@ -49,17 +69,17 @@ add_library(nngipc_handler SHARED
     NngIpcAioWorker.cpp
     utils.cpp
 )
-target_link_libraries(nngipc_handler nng)
+target_link_libraries(nngipc_handler PUBLIC nng)
 target_compile_definitions(nngipc_handler PRIVATE "NNGIPC_DIR_PATH=\"${NNGIPC_DIR_PATH}\"")
 target_include_directories(nngipc_handler PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${INCLUDE_OUTPUT_PATH}")
 
 install(TARGETS nngipc_handler
-    ARCHIVE DESTINATION lib
-    LIBRARY DESTINATION lib
-    RUNTIME DESTINATION bin
-    INCLUDES DESTINATION include
+    ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+    LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+    INCLUDES DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
 )
 
 if (BUILD_EXAMPLES)
@@ -72,10 +92,22 @@ endif ()
 
 # forwarding tool
 add_executable(nngipc_pubsub_forwarder NngIpcPubsubForwarder.c)
-target_link_libraries(nngipc_pubsub_forwarder nngipc_handler)
+target_link_libraries(nngipc_pubsub_forwarder PRIVATE nngipc_handler)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT NNGIPC_NNG_ROOT)
+    file(RELATIVE_PATH ipc_install_lib_from_bin
+        "${CMAKE_INSTALL_FULL_BINDIR}" "${CMAKE_INSTALL_FULL_LIBDIR}")
+    set_target_properties(nngipc_handler PROPERTIES INSTALL_RPATH "$ORIGIN")
+    set_target_properties(nngipc_pubsub_forwarder PROPERTIES
+        INSTALL_RPATH "$ORIGIN/${ipc_install_lib_from_bin}")
+    if(BUILD_EXAMPLES)
+        set_target_properties(pubsub_forwarder PROPERTIES
+            INSTALL_RPATH "$ORIGIN/${ipc_install_lib_from_bin}")
+    endif()
+endif()
 
 install(TARGETS nngipc_pubsub_forwarder
-    RUNTIME DESTINATION bin
+    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
 )
 
 set(OUTPUT_COLLECTION_HEADER
@@ -92,8 +124,8 @@ set(OUTPUT_HEADER
     ${NNGIPC_CONFIG_HEADER}
 )
 
-install(FILES ${OUTPUT_COLLECTION_HEADER} DESTINATION include)
-install(FILES ${OUTPUT_HEADER} DESTINATION include/nngipc)
+install(FILES ${OUTPUT_COLLECTION_HEADER} DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+install(FILES ${OUTPUT_HEADER} DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/nngipc")
 
 if (INCLUDE_OUTPUT_PATH)
 file(MAKE_DIRECTORY "${INCLUDE_OUTPUT_PATH}")
