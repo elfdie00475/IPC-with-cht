@@ -1,3 +1,6 @@
 [submodule "third_party/nng"]
 	path = third_party/nng
 	url = https://github.com/nanomsg/nng.git
+[submodule "third_party/nng-rs"]
+	path = third_party/nng-rs
+	url = https://github.com/nanomsg/nng-rs.git

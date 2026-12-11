@@ -1,0 +1,45 @@
+# Reuse the Rust workspace sources with the prebuilt crate supplied by rustc.
+# Keep the Cargo manifests used by source builds intact.
+set(rust_source "${CMAKE_CURRENT_SOURCE_DIR}")
+set(cargo_workspace "${CMAKE_CURRENT_BINARY_DIR}/prebuilt-nng")
+file(MAKE_DIRECTORY "${cargo_workspace}")
+set(manifest "${rust_source}/Cargo.toml")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${manifest}")
+file(READ "${manifest}" manifest_text)
+string(REGEX REPLACE "\n[ \t]*nng[ \t]*=[^\n]*" "" manifest_text "${manifest_text}")
+file(GENERATE OUTPUT "${cargo_workspace}/Cargo.toml" CONTENT "${manifest_text}")
+file(CREATE_LINK "${rust_source}/src" "${cargo_workspace}/src" SYMBOLIC)
+if(BUILD_TESTS AND EXISTS "${rust_source}/checks/ipc_contract.rs")
+    file(CREATE_LINK "${rust_source}/checks" "${cargo_workspace}/checks" SYMBOLIC)
+endif()
+# Cargo retains the pins from the source lockfile and prunes the nng-rs dependency graph.
+configure_file("${rust_source}/Cargo.lock" "${cargo_workspace}/Cargo.lock" COPYONLY)
+unset(cargo_lock_option)
+
+get_filename_component(rlib_dir "${nngipc_nng_rlib}" DIRECTORY)
+
+# Change Cargo's fingerprint when a dependency is replaced at the same path.
+file(GLOB rlib_dependencies CONFIGURE_DEPENDS "${nngipc_nng_rlib_deps_dir}/lib*.rlib")
+set(rlib_inputs "${nngipc_nng_rlib}" ${rlib_dependencies})
+list(REMOVE_DUPLICATES rlib_inputs)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${rlib_inputs})
+set(rlib_hashes)
+foreach(rlib IN LISTS rlib_inputs)
+    file(SHA256 "${rlib}" rlib_hash)
+    string(APPEND rlib_hashes "${rlib_hash}")
+endforeach()
+string(SHA256 rlib_revision "${rlib_hashes}")
+
+string(ASCII 31 rustflags_separator)
+if(DEFINED ENV{CARGO_ENCODED_RUSTFLAGS})
+    string(REPLACE "${rustflags_separator}" ";" rustflags "$ENV{CARGO_ENCODED_RUSTFLAGS}")
+else()
+    separate_arguments(rustflags UNIX_COMMAND "$ENV{RUSTFLAGS}")
+endif()
+list(APPEND rustflags "--extern=nng=${nngipc_nng_rlib}" "-Ldependency=${nngipc_nng_rlib_deps_dir}"
+    "-Lnative=${rlib_dir}" "--cfg=nngipc_prebuilt_nng=\"${rlib_revision}\"")
+if(nngipc_external_nng_root)
+    list(APPEND rustflags "-Lnative=${nngipc_external_nng_root}/lib")
+endif()
+list(JOIN rustflags "${rustflags_separator}" rustflags_encoded)
+list(APPEND cargo_env "CARGO_ENCODED_RUSTFLAGS=${rustflags_encoded}")

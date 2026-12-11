@@ -1,0 +1,22 @@
+[package]
+name = "nngipc"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+publish = false
+
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[features]
+c-api = []
+contract-tests = []
+
+[dependencies]
+libc = "0.2"
+nng = { path = "../third_party/nng-rs/nng", features = ["ffi-module"] }
+
+[[test]]
+name = "ipc_contract"
+path = "checks/ipc_contract.rs"
+required-features = ["contract-tests"]

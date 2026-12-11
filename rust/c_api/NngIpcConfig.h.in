@@ -1,0 +1,8 @@
+#ifndef LLT_NNGIPC_CONFIG_H
+#define LLT_NNGIPC_CONFIG_H
+
+#ifndef NNGIPC_DIR_PATH
+#define NNGIPC_DIR_PATH "@NNGIPC_DIR_PATH@"
+#endif
+
+#endif /* LLT_NNGIPC_CONFIG_H */
