@@ -14,29 +14,29 @@
 namespace llt {
 namespace nngipc {
 
-std::shared_ptr<PublishHandler> PublishHandler::create(const char *ipc_name, bool proxyMode)
+std::shared_ptr<PublishHandler> PublishHandler::create(
+    const char *ipc_name, bool asynchronousDial)
 {
     if (!ipc_name || strlen(ipc_name) == 0) {
         return nullptr;
     }
 
-    const auto& handler = std::shared_ptr<PublishHandler>(new PublishHandler(ipc_name, proxyMode));
+    const auto& handler = std::shared_ptr<PublishHandler>(new PublishHandler(ipc_name));
     if (!handler) {
         return nullptr;
     }
 
-    if (!handler->init()) {
+    if (!handler->initTransport(asynchronousDial)) {
         return nullptr;
     }
 
     return handler;
 }
 
-PublishHandler::PublishHandler(const char *ipc_name, bool proxyMode)
+PublishHandler::PublishHandler(const char *ipc_name)
 : m_ipcName{std::string(ipc_name)},
   m_msg{NULL},
-  m_init{false},
-  m_proxyMode{proxyMode}
+  m_init{false}
 {
     m_sock.id = 0;
 }
@@ -47,6 +47,11 @@ PublishHandler::~PublishHandler()
 }
 
 bool PublishHandler::init(void)
+{
+    return initTransport(false);
+}
+
+bool PublishHandler::initTransport(bool asynchronousDial)
 {
     std::string ipcDirPath;
     if (!normalizeIpcDirectoryPath(NNGIPC_DIR_PATH, &ipcDirPath)) {
@@ -68,19 +73,9 @@ bool PublishHandler::init(void)
     }
 
     std::string url = std::string("ipc://") + ipcDirPath + m_ipcName;
-    if (m_proxyMode)
-    {
-        if ((rv = nng_dial(m_sock, url.c_str(), NULL, 0)) != 0) {
-            fprintf(stderr, "%s: %s\n", "nng_listen", nng_strerror(rv));
-            return false;
-        }
-    }
-    else
-    {
-        if ((rv = nng_listen(m_sock, url.c_str(), NULL, 0)) != 0) {
-            fprintf(stderr, "%s: %s\n", "nng_listen", nng_strerror(rv));
-            return false;
-        }
+    if ((rv = nng_dial(m_sock, url.c_str(), NULL, asynchronousDial ? NNG_FLAG_NONBLOCK : 0)) != 0) {
+        fprintf(stderr, "%s: %s\n", "nng_dial", nng_strerror(rv));
+        return false;
     }
 
     m_init = true;

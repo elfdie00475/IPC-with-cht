@@ -2,6 +2,8 @@
 #include <string.h>
 
 #include <string>
+#include <chrono>
+#include <condition_variable>
 
 #include "NngIpcRequestHandler.h"
 #include "NngIpcPath.h"
@@ -13,6 +15,16 @@
 
 namespace llt {
 namespace nngipc {
+
+void RequestHandler::s_dialReady(nng_pipe, nng_pipe_ev, void *context)
+{
+    if (!context) return;
+    auto *self = static_cast<RequestHandler *>(context);
+    // Never call socket APIs from an NNG pipe callback.
+    std::lock_guard<std::mutex> lock(self->m_dialMutex);
+    self->m_dialConnected = true;
+    self->m_dialCv.notify_one();
+}
 
 std::shared_ptr<RequestHandler> RequestHandler::create(
         const char *ipc_name, int timeout_ms)
@@ -79,7 +91,28 @@ bool RequestHandler::init(void)
     }
 
     std::string url = std::string("ipc://") + ipcDirPath + m_ipcName;
-    if ((rv = nng_dial(m_sock, url.c_str(), NULL, 0)) != 0) {
+    if (m_timeoutMs > 0) {
+        {
+            std::lock_guard<std::mutex> waitLock(m_dialMutex);
+            m_dialConnected = false;
+        }
+        rv = nng_pipe_notify(m_sock, NNG_PIPE_EV_ADD_POST, s_dialReady, this);
+        if (!rv) rv = nng_dial(m_sock, url.c_str(), NULL, NNG_FLAG_NONBLOCK);
+        if (!rv) {
+            std::unique_lock<std::mutex> waitLock(m_dialMutex);
+            if (!m_dialCv.wait_for(waitLock, std::chrono::milliseconds(m_timeoutMs),
+                    [this] { return m_dialConnected; })) rv = NNG_ETIMEDOUT;
+        }
+        // Unregister is not a callback join. The instance/context remains alive
+        // until nng_close in release (or the init failure cleanup) ends its pipes.
+        // Callback state has a separate mutex so close never holds that mutex.
+        const int detached = nng_pipe_notify(m_sock, NNG_PIPE_EV_ADD_POST, NULL, NULL);
+        if (!rv) rv = detached;
+    } else {
+        // Omitted/nonpositive timeout retains the original synchronous behavior.
+        rv = nng_dial(m_sock, url.c_str(), NULL, 0);
+    }
+    if (rv != 0) {
         fprintf(stderr, "%s: %s\n", "nng_dial", nng_strerror(rv));
         nng_close(m_sock);
         m_sock = NNG_SOCKET_INITIALIZER;

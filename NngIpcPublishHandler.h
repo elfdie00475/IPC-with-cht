@@ -15,7 +15,8 @@ namespace nngipc {
 class PublishHandler
 {
 public:
-    static std::shared_ptr<PublishHandler> create(const char *ipc_name, bool proxyMode = false);
+    // Dial asynchronously when the receiving endpoint can start later.
+    static std::shared_ptr<PublishHandler> create(const char *ipc_name, bool asynchronousDial = false);
 
 public:
     ~PublishHandler();
@@ -29,7 +30,9 @@ public:
     bool send(void);
 
 private:
-    PublishHandler(const char *ipc_name, bool proxyMode);
+    explicit PublishHandler(const char *ipc_name);
+
+    bool initTransport(bool asynchronousDial);
 
 private:
     std::mutex m_mutex;
@@ -38,7 +41,6 @@ private:
     nng_socket m_sock;
     nng_msg *m_msg;
     bool m_init;
-    bool m_proxyMode;
 
 }; // class PublishHandler
 

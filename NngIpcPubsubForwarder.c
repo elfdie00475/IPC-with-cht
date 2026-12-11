@@ -18,7 +18,7 @@
 //
 // An example setup for running this example would involve the following:
 //
-//  - Run this example binary (in the background or a terminal, etc)
+//  - Run nngipc_pubsub_forwarder pubsub_proxy_front.sock pubsub_proxy_back.sock
 //  - In a new terminal, connect a subscriber:
 //      `nngcat --sub --dial "ipc:///tmp/pubsub_proxy_back.sock" --quoted`
 //  - In a second terminal, connect another subscriber:
@@ -39,7 +39,7 @@
 #include <nng/protocol/pubsub0/sub.h>
 #include <nng/protocol/pubsub0/pub.h>
 
-#include "NngIpcPubsubDefined.h"
+#include <nngipc/NngIpcConfig.h>
 #include "utils.h"
 
 // Each use normalizes NNGIPC_DIR_PATH because external builds can override the
@@ -48,12 +48,12 @@ static int s_normalizeIpcDirPath(char *path, size_t path_size)
 {
     int length = snprintf(path, path_size, "%s", NNGIPC_DIR_PATH);
     if (length <= 0 || (size_t)length >= path_size) {
-        fprintf(stderr, "Invalid NNGIPC_DIR_PATH\\n");
+        fprintf(stderr, "Invalid NNGIPC_DIR_PATH\n");
         return -1;
     }
     if (path[length - 1] != '/') {
         if ((size_t)length + 1 >= path_size) {
-            fprintf(stderr, "NNGIPC_DIR_PATH is too long\\n");
+            fprintf(stderr, "NNGIPC_DIR_PATH is too long\n");
             return -1;
         }
         path[length++] = '/';
@@ -78,15 +78,28 @@ static void usage(const char* prog)
     fprintf(stderr, "Usage: %s <frontend_ipc_name> <backend_ipc_name>\n", prog);
 }
 
+static int s_validIpcName(const char *name)
+{
+    return *name && strchr(name, '/') == NULL && strcmp(name, ".") != 0 && strcmp(name, "..") != 0;
+}
+
 int main(int argc, char **argv)
 {
+    if (argc != 3 || !s_validIpcName(argv[1]) || !s_validIpcName(argv[2]) ||
+            strcmp(argv[1], argv[2]) == 0) {
+        usage(argv[0]);
+        return EXIT_FAILURE;
+    }
     char ipc_dir_path[256];
     if (s_normalizeIpcDirPath(ipc_dir_path, sizeof(ipc_dir_path)) != 0) {
         return EXIT_FAILURE;
     }
 
     const char *cmd[] = {"mkdir", "-p", ipc_dir_path, NULL};
-    utils_runCmd(cmd);
+    if (!utils_runCmd(cmd)) {
+        fprintf(stderr, "Cannot create IPC directory %s\n", ipc_dir_path);
+        return EXIT_FAILURE;
+    }
 
     nng_socket sock_front_end = NNG_SOCKET_INITIALIZER;
     nng_socket sock_back_end  = NNG_SOCKET_INITIALIZER;
@@ -97,15 +110,15 @@ int main(int argc, char **argv)
     char front_end_url[256];
     char back_end_url[256];
     len = snprintf(front_end_url, sizeof(front_end_url),
-            "ipc://%s%s", ipc_dir_path, NNGIPC_PUBLISH_NAME);
+            "ipc://%s%s", ipc_dir_path, argv[1]);
     if (len < 0 || (size_t)len >= sizeof(front_end_url)) {
-        fprintf(stderr, "Create NNG IPC front endpoint URL failed !!!\\n");
+        fprintf(stderr, "Create NNG IPC front endpoint URL failed\n");
         return EXIT_FAILURE;
     }
     len = snprintf(back_end_url, sizeof(back_end_url),
-            "ipc://%s%s", ipc_dir_path, NNGIPC_SUBSCRIBE_NAME) ;
+            "ipc://%s%s", ipc_dir_path, argv[2]);
     if (len < 0 || (size_t)len >= (int)sizeof(back_end_url)) {
-        fprintf(stderr, "Create NNG IPC back endpoint URL failed !!!\\n");
+        fprintf(stderr, "Create NNG IPC back endpoint URL failed\n");
         return EXIT_FAILURE;
     }
     //
@@ -125,24 +138,13 @@ int main(int argc, char **argv)
     ret = nng_pub0_open_raw(&sock_back_end);
     panic_on_error(ret, "Failed to open back end socket\n");
 
-#if 0
-    // Configure socket options before creating listeners
-    // This sets the receive buffer size for the front-end socket
-    size_t recv_buf = 1 * 1024 * 1024; // 1MB receive buffer
-    ret = nng_socket_set_size(sock_front_end, NNG_OPT_RECVBUF, recv_buf);
-    if (ret != 0) {
-        fprintf(stderr, "Warning: Failed to set receive buffer: %s\n",
-            nng_strerror(ret));
-    }
-
-    // Set the send buffer size for the back-end socket
-    size_t send_buf = 1 * 1024 * 1024; // 1MB send buffer
-    ret = nng_socket_set_size(sock_back_end, NNG_OPT_SENDBUF, send_buf);
-    if (ret != 0) {
-        fprintf(stderr, "Warning: Failed to set send buffer: %s\n",
-            nng_strerror(ret));
-    }
-#endif
+    // NNG buffer sizes count messages. Bound the queue while allowing bursts
+    // of short diagnostics alongside normal process events.
+    const int buffer_messages = 256;
+    ret = nng_socket_set_int(sock_front_end, NNG_OPT_RECVBUF, buffer_messages);
+    panic_on_error(ret, "Failed to set front receive buffer: %s\n", nng_strerror(ret));
+    ret = nng_socket_set_int(sock_back_end, NNG_OPT_SENDBUF, buffer_messages);
+    panic_on_error(ret, "Failed to set back send buffer: %s\n", nng_strerror(ret));
 
     //
     //  Now we need to set up a listener for each socket so that they have
@@ -157,7 +159,7 @@ int main(int argc, char **argv)
     ret = nng_listener_create(&front_ls, sock_front_end, front_end_url);
     panic_on_error(ret, "Failed to create front listener: %s (error code: %d)\n", nng_strerror(ret), ret);
 
-    printf("Creating front listener with URL: %s\n", back_end_url);
+    printf("Creating back listener with URL: %s\n", back_end_url);
     ret = nng_listener_create(&back_ls, sock_back_end, back_end_url);
     panic_on_error(ret, "Failed to create back listener: %s (error code: %d)\n", nng_strerror(ret), ret);
 

@@ -157,9 +157,9 @@ bool SubscribeHandler::start(bool asynchronousDial)
         return false;
     }
     std::string url = std::string("ipc://") + ipcDirPath + m_ipcName;
-    int rv = 0;
-    if ((rv = nng_dial(m_sock, url.c_str(), NULL, asynchronousDial ? NNG_FLAG_NONBLOCK : 0)) != 0) {
-        fprintf(stderr, "%s: %s url %s\n", "nng_dial", nng_strerror(rv), url.c_str());
+    const int rv = nng_dial(m_sock, url.c_str(), NULL, asynchronousDial ? NNG_FLAG_NONBLOCK : 0);
+    if (rv != 0) {
+        fprintf(stderr, "nng_dial: %s url %s\n", nng_strerror(rv), url.c_str());
         return false;
     }
 

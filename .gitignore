@@ -4,3 +4,10 @@ output/
 implement/cht_p2pagent/
 implement/zwsystemInterface/
 prebuild/
+tests/
+tests/**
+tests/CMakeLists.txt
+test/
+test/**
+.vscode/
+.vscode/**

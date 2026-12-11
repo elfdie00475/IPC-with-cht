@@ -21,28 +21,14 @@ string(REGEX REPLACE "/+$" "" NNGIPC_DIR_PATH_BASE "${NNGIPC_DIR_PATH}")
 set(NNGIPC_DIR_PATH "${NNGIPC_DIR_PATH_BASE}/" CACHE STRING "set ipc folder path" FORCE)
 set(PREBUILD_DIR "${CMAKE_CURRENT_SOURCE_DIR}/prebuild" CACHE PATH "set prebuild folder path" )
 option(BUILD_EXAMPLES "build examples" OFF)
-option(PUBSUB_USE_FORWARDING "Let Pub/Sub to use proxy to send evnet" OFF)
-
-# Configure the endpoint contract before any example subdirectory is added.
-# The generated header is shared by the handler, forwarder and demo.
-if (PUBSUB_USE_FORWARDING)
-set(NNGIPC_PUBLISH_NAME "pubsub_proxy_front.sock")
-set(NNGIPC_SUBSCRIBE_NAME "pubsub_proxy_back.sock")
-set(NNGIPC_PROXY_MODE 1)
-else()
-set(NNGIPC_PUBLISH_NAME "zwsystem_pubsub.ipc")
-set(NNGIPC_SUBSCRIBE_NAME "zwsystem_pubsub.ipc")
-set(NNGIPC_PROXY_MODE 0)
-endif()
-set(NNGIPC_PUBSUB_DEFINED_HEADER "${CMAKE_CURRENT_BINARY_DIR}/NngIpcPubsubDefined.h")
-set(NNGIPC_PUBSUB_DEFINED_DIR "${CMAKE_CURRENT_BINARY_DIR}")
-configure_file(NngIpcPubsubDefined.h.in "${NNGIPC_PUBSUB_DEFINED_HEADER}" @ONLY)
 
 if (INCLUDE_OUTPUT_PATH)
 else ()
 set(INCLUDE_OUTPUT_PATH ${CMAKE_BINARY_DIR}/include CACHE PATH "for install install file path")
 endif ()
 
+set(NNGIPC_CONFIG_HEADER "${INCLUDE_OUTPUT_PATH}/nngipc/NngIpcConfig.h")
+configure_file(NngIpcConfig.h.in "${NNGIPC_CONFIG_HEADER}" @ONLY)
 include_directories(${INCLUDE_OUTPUT_PATH})
 
 # using this way to above compiler to link the wrong libc.so.6
@@ -64,6 +50,7 @@ add_library(nngipc_handler SHARED
     utils.cpp
 )
 target_link_libraries(nngipc_handler nng)
+target_compile_definitions(nngipc_handler PRIVATE "NNGIPC_DIR_PATH=\"${NNGIPC_DIR_PATH}\"")
 target_include_directories(nngipc_handler PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${INCLUDE_OUTPUT_PATH}")
@@ -83,7 +70,6 @@ if (BUILD_TEST)
 add_subdirectory("implement/zwsystemInterface")
 endif ()
 
-if (PUBSUB_USE_FORWARDING)
 # forwarding tool
 add_executable(nngipc_pubsub_forwarder NngIpcPubsubForwarder.c)
 target_link_libraries(nngipc_pubsub_forwarder nngipc_handler)
@@ -91,7 +77,6 @@ target_link_libraries(nngipc_pubsub_forwarder nngipc_handler)
 install(TARGETS nngipc_pubsub_forwarder
     RUNTIME DESTINATION bin
 )
-endif()
 
 set(OUTPUT_COLLECTION_HEADER
     ${CMAKE_CURRENT_SOURCE_DIR}/nngipc.h
@@ -104,7 +89,7 @@ set(OUTPUT_HEADER
     ${CMAKE_CURRENT_SOURCE_DIR}/NngIpcResponseHandler.h
     ${CMAKE_CURRENT_SOURCE_DIR}/NngIpcSubscribeHandler.h
 
-    ${NNGIPC_PUBSUB_DEFINED_HEADER}
+    ${NNGIPC_CONFIG_HEADER}
 )
 
 install(FILES ${OUTPUT_COLLECTION_HEADER} DESTINATION include)
@@ -120,6 +105,4 @@ configure_file(NngIpcPublishHandler.h ${INCLUDE_OUTPUT_PATH}/nngipc/NngIpcPublis
 configure_file(NngIpcRequestHandler.h ${INCLUDE_OUTPUT_PATH}/nngipc/NngIpcRequestHandler.h COPYONLY)
 configure_file(NngIpcResponseHandler.h ${INCLUDE_OUTPUT_PATH}/nngipc/NngIpcResponseHandler.h COPYONLY)
 configure_file(NngIpcSubscribeHandler.h ${INCLUDE_OUTPUT_PATH}/nngipc/NngIpcSubscribeHandler.h COPYONLY)
-
-configure_file(${NNGIPC_PUBSUB_DEFINED_HEADER} ${INCLUDE_OUTPUT_PATH}/nngipc/NngIpcPubsubDefined.h COPYONLY)
 endif ()
