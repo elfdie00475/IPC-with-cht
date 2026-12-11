@@ -6,7 +6,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND CMAKE_INSTALL_PREFIX_I
 endif()
 include(GNUInstallDirs)
 
-option(BUILD_TEST "In test compile." OFF)
+option(BUILD_TEST "In test compile." ON)
 
 # 設置 C++ 標準
 set(CMAKE_CXX_STANDARD 17)
@@ -25,7 +25,8 @@ set(NNGIPC_DIR_PATH "/tmp/nngipc/" CACHE STRING "set ipc folder path")
 string(REGEX REPLACE "/+$" "" NNGIPC_DIR_PATH_BASE "${NNGIPC_DIR_PATH}")
 set(NNGIPC_DIR_PATH "${NNGIPC_DIR_PATH_BASE}/" CACHE STRING "set ipc folder path" FORCE)
 set(NNGIPC_NNG_ROOT "" CACHE PATH "Use the NNG installed with the target SDK")
-option(BUILD_EXAMPLES "build examples" OFF)
+option(BUILD_EXAMPLES "build examples from NNG" OFF)
+option(BUILD_TESTS "build tests" OFF)
 
 if (INCLUDE_OUTPUT_PATH)
 else ()
@@ -86,8 +87,7 @@ if (BUILD_EXAMPLES)
 add_subdirectory("demo/pubsub_forwarder")
 endif ()
 
-if (BUILD_TEST)
-add_subdirectory("implement/zwsystemInterface")
+if (BUILD_TESTS)
 endif ()
 
 # forwarding tool
