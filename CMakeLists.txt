@@ -6,8 +6,6 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND CMAKE_INSTALL_PREFIX_I
 endif()
 include(GNUInstallDirs)
 
-option(BUILD_TEST "In test compile." ON)
-
 # 設置 C++ 標準
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED True)
@@ -27,6 +25,7 @@ set(NNGIPC_DIR_PATH "${NNGIPC_DIR_PATH_BASE}/" CACHE STRING "set ipc folder path
 set(NNGIPC_NNG_ROOT "" CACHE PATH "Use the NNG installed with the target SDK")
 option(BUILD_EXAMPLES "build examples from NNG" OFF)
 option(BUILD_TESTS "build tests" OFF)
+option(BUILD_WITH_NNG "build with nng library in third_party" ON)
 
 if (INCLUDE_OUTPUT_PATH)
 else ()
@@ -37,18 +36,9 @@ set(NNGIPC_CONFIG_HEADER "${INCLUDE_OUTPUT_PATH}/nngipc/NngIpcConfig.h")
 configure_file(NngIpcConfig.h.in "${NNGIPC_CONFIG_HEADER}" @ONLY)
 include_directories(${INCLUDE_OUTPUT_PATH})
 
-if(NNGIPC_NNG_ROOT)
-    if(NOT EXISTS "${NNGIPC_NNG_ROOT}/include/nng/nng.h" OR
-       NOT EXISTS "${NNGIPC_NNG_ROOT}/lib/libnng.so")
-        message(FATAL_ERROR "NNG headers or library missing under NNGIPC_NNG_ROOT=${NNGIPC_NNG_ROOT}")
-    endif()
-    add_library(nng SHARED IMPORTED GLOBAL)
-    set_target_properties(nng PROPERTIES
-        IMPORTED_LOCATION "${NNGIPC_NNG_ROOT}/lib/libnng.so"
-        INTERFACE_INCLUDE_DIRECTORIES "${NNGIPC_NNG_ROOT}/include")
-else()
-    if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/thrid_party/nng/CMakeLists.txt")
-        message(FATAL_ERROR "NNG submodule is missing. Run git submodule update --init -- thrid_party/nng in the ipchandler repository.")
+if (BUILD_WITH_NNG)
+    if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/nng/CMakeLists.txt")
+        message(FATAL_ERROR "NNG submodule is missing. Run git submodule update --init -- third_party/nng in the ipchandler repository.")
     endif()
     set(BUILD_SHARED_LIBS ON)
     set(NNG_TESTS OFF)
@@ -57,10 +47,19 @@ else()
     # NNG's exported target must be independent of caller link_libraries().
     get_property(ipc_parent_link_libraries DIRECTORY PROPERTY LINK_LIBRARIES)
     set_property(DIRECTORY PROPERTY LINK_LIBRARIES "")
-    add_subdirectory(thrid_party/nng)
+    add_subdirectory(third_party/nng)
     set_property(DIRECTORY PROPERTY LINK_LIBRARIES "${ipc_parent_link_libraries}")
     set_target_properties(nng PROPERTIES INSTALL_RPATH "")
-endif()
+else ()
+    if(NOT EXISTS "${NNGIPC_NNG_ROOT}/include/nng/nng.h" OR
+       NOT EXISTS "${NNGIPC_NNG_ROOT}/lib/libnng.so")
+        message(FATAL_ERROR "NNG headers or library missing under NNGIPC_NNG_ROOT=${NNGIPC_NNG_ROOT}")
+    endif()
+    add_library(nng SHARED IMPORTED GLOBAL)
+    set_target_properties(nng PROPERTIES
+        IMPORTED_LOCATION "${NNGIPC_NNG_ROOT}/lib/libnng.so"
+        INTERFACE_INCLUDE_DIRECTORIES "${NNGIPC_NNG_ROOT}/include")
+endif ()
 
 add_library(nngipc_handler SHARED
     NngIpcResponseHandler.cpp

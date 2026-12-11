@@ -27,19 +27,19 @@ SubscribeHandler (SUB) ─dial─▶ 下行 listener (PUB)
 
 ## 下載、建置與安裝
 
-NNG 由 `thrid_party/nng` Git submodule 提供，固定在上游 `v1.11`（1.11.0）。
+NNG 由 `third_party/nng` Git submodule 提供，固定在上游 `v1.11`（1.11.0）。
 第一次下載後，CMake 3.15 以上會用目前的編譯器一併建置 NNG、`nngipc_handler`
 及 `nngipc_pubsub_forwarder`。在 Kneron 工作區根目錄執行以下命令。
 
 ```sh
-git -C code/ipchandler submodule update --init -- thrid_party/nng
+git -C code/ipchandler submodule update --init -- third_party/nng
 cmake -S code/ipchandler -B code/build/ipchandler-host -DCMAKE_BUILD_TYPE=Release
 cmake --build code/build/ipchandler-host --parallel
 cmake --install code/build/ipchandler-host
 ```
 
 中間產物在 `code/build/ipchandler-host/`，NNG 的中間產物在該 build
-目錄內的 `thrid_party/nng/`。獨立建置預設安裝至 `code/ipchandler/target/`。
+目錄內的 `third_party/nng/`。獨立建置預設安裝至 `code/ipchandler/target/`。
 
 | 安裝路徑（相對於 `target/`） | 內容 |
 | --- | --- |
