@@ -25,14 +25,32 @@ SubscribeHandler (SUB) ─dial─▶ 下行 listener (PUB)
 以 `nngipc_pubsub_forwarder <上行檔名> <下行檔名>` 啟動。兩個參數須是不同的 IPC 位址，例如 `pubsub_proxy_front.sock`，而完整 IPC 位址由程式組合。
 目錄預設為 `/tmp/nngipc/`，可用 CMake 的 `-DNNGIPC_DIR_PATH=<目錄>` 設定。
 
-## 下載、建置與安裝
+## 下載
 
 NNG 由 `third_party/nng` Git submodule 提供，固定在上游 `v1.11`（1.11.0）。
-第一次下載後，CMake 3.15 以上會用目前的編譯器一併建置 NNG、`nngipc_handler`
+第一次下載時，連同 submodule 一起 clone。
+
+```sh
+git clone --recurse-submodules https://github.com/elfdie00475/IPC-with-cht.git
+cd IPC-with-cht
+```
+
+如果已經 clone，在 VS Code 開啟 `IPC-with-cht` 資料夾，從
+**Terminal → New Terminal** 開啟終端機，再執行下列命令。
+
+```sh
+git submodule update --init --recursive
+git submodule status
+```
+
+Git 會依目前 checkout 的主 repo commit，下載並切到它鎖定的 submodule 版本。
+
+## 建置與安裝
+
+下載後，CMake 3.15 以上會用目前的編譯器一併建置 NNG、`nngipc_handler`
 及 `nngipc_pubsub_forwarder`。在 Kneron 工作區根目錄執行以下命令。
 
 ```sh
-git -C code/ipchandler submodule update --init -- third_party/nng
 cmake -S code/ipchandler -B code/build/ipchandler-host -DCMAKE_BUILD_TYPE=Release
 cmake --build code/build/ipchandler-host --parallel
 cmake --install code/build/ipchandler-host
