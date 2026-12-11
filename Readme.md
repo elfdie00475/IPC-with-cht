@@ -47,28 +47,40 @@ Git 會依目前 checkout 的主 repo commit，下載並切到它鎖定的 submo
 
 ## 建置與安裝
 
-下載後，CMake 3.15 以上會用目前的編譯器一併建置 NNG、`nngipc_handler`
-及 `nngipc_pubsub_forwarder`。在 Kneron 工作區根目錄執行以下命令。
+CMake 需 3.15 以上。請在 `IPC-with-cht` 根目錄執行下列指令。兩種模式都會建置 `nngipc_handler` 和 `nngipc_pubsub_forwarder`。
+
+| `BUILD_WITH_NNG` | NNG 來源 | 安裝內容 |
+| --- | --- | --- |
+| `ON` | 編譯 `third_party/nng` | ipchandler 的執行檔、標頭和共享庫，以及 NNG 的標頭和共享庫 |
+| `OFF` | 使用 `NNGIPC_NNG_ROOT` 指定的 NNG | ipchandler 的執行檔、標頭和共享庫 |
+
+首次設定時，指定 `NNGIPC_NNG_ROOT` 會讓 `BUILD_WITH_NNG` 預設為 `OFF`，其餘情況預設為 `ON`。明確傳入的 `BUILD_WITH_NNG` 值優先。
+
+### 使用 submodule 的 NNG（`ON`）
 
 ```sh
-cmake -S code/ipchandler -B code/build/ipchandler-host -DCMAKE_BUILD_TYPE=Release
-cmake --build code/build/ipchandler-host --parallel
-cmake --install code/build/ipchandler-host
+cmake -S . -B ./build/ipchandler-host -DCMAKE_BUILD_TYPE=Release -DBUILD_WITH_NNG=ON
+cmake --build ./build/ipchandler-host --parallel
+cmake --install ./build/ipchandler-host
 ```
 
-中間產物在 `code/build/ipchandler-host/`，NNG 的中間產物在該 build
-目錄內的 `third_party/nng/`。獨立建置預設安裝至 `code/ipchandler/target/`。
-
-| 安裝路徑（相對於 `target/`） | 內容 |
-| --- | --- |
-| `bin/` | `nngipc_pubsub_forwarder` |
-| `lib/` | `libnngipc_handler.so` 和 `libnng.so` |
-| `include/` | `nngipc.h`、NNG 及 ipchandler public headers |
+建置產物放在 `build/ipchandler-host/`，NNG 的建置產物位於其中的 `third_party/nng/`。
+預設安裝到 `target/`，包含 forwarder、`nngipc.h`、NNG 與 ipchandler 的標頭，以及 `libnngipc_handler.so` 和 `libnng.so`。安裝後可啟動 Proxy。
 
 ```sh
-./code/ipchandler/target/bin/nngipc_pubsub_forwarder pubsub_proxy_front.sock pubsub_proxy_back.sock
+./target/bin/nngipc_pubsub_forwarder pubsub_proxy_front.sock pubsub_proxy_back.sock
 ```
 
-可用 `-DCMAKE_INSTALL_PREFIX=<目錄>` 自訂安裝位置。沿用原本的 build
-目錄時，建議另開一個新目錄，避免沿用舊 cache 的安裝路徑與依賴設定。
-SDK141 聚合建置仍由上層傳入 `NNGIPC_NNG_ROOT`，連結 SDK 的 NNG。
+### 使用已安裝的 NNG（`OFF`）
+
+將 `/path/to/nng` 換成外部 NNG 的安裝目錄。該目錄須包含 `include/nng/nng.h` 和符合目標架構的 `lib/libnng.so`。這個模式支援尚未初始化 submodule 的 checkout。
+
+```sh
+cmake -S . -B ./build/ipchandler-external -DCMAKE_BUILD_TYPE=Release \
+    -DBUILD_WITH_NNG=OFF -DNNGIPC_NNG_ROOT=/path/to/nng \
+    -DCMAKE_INSTALL_PREFIX="$PWD/build/ipchandler-external/target"
+cmake --build ./build/ipchandler-external --parallel
+cmake --install ./build/ipchandler-external
+```
+
+使用 `-DCMAKE_INSTALL_PREFIX=<目錄>` 可自訂安裝位置。

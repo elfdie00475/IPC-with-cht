@@ -22,10 +22,14 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(NNGIPC_DIR_PATH "/tmp/nngipc/" CACHE STRING "set ipc folder path")
 string(REGEX REPLACE "/+$" "" NNGIPC_DIR_PATH_BASE "${NNGIPC_DIR_PATH}")
 set(NNGIPC_DIR_PATH "${NNGIPC_DIR_PATH_BASE}/" CACHE STRING "set ipc folder path" FORCE)
-set(NNGIPC_NNG_ROOT "" CACHE PATH "Use the NNG installed with the target SDK")
+set(NNGIPC_NNG_ROOT "" CACHE PATH "External NNG installation prefix")
 option(BUILD_EXAMPLES "build examples from NNG" OFF)
 option(BUILD_TESTS "build tests" OFF)
-option(BUILD_WITH_NNG "build with nng library in third_party" ON)
+set(nngipc_build_with_nng_default ON)
+if(NNGIPC_NNG_ROOT)
+    set(nngipc_build_with_nng_default OFF)
+endif()
+option(BUILD_WITH_NNG "Build and package NNG from third_party/nng" "${nngipc_build_with_nng_default}")
 
 if (INCLUDE_OUTPUT_PATH)
 else ()
@@ -51,15 +55,17 @@ if (BUILD_WITH_NNG)
     set_property(DIRECTORY PROPERTY LINK_LIBRARIES "${ipc_parent_link_libraries}")
     set_target_properties(nng PROPERTIES INSTALL_RPATH "")
 else ()
-    if(NOT EXISTS "${NNGIPC_NNG_ROOT}/include/nng/nng.h" OR
+    if(NOT NNGIPC_NNG_ROOT OR
+       NOT EXISTS "${NNGIPC_NNG_ROOT}/include/nng/nng.h" OR
        NOT EXISTS "${NNGIPC_NNG_ROOT}/lib/libnng.so")
-        message(FATAL_ERROR "NNG headers or library missing under NNGIPC_NNG_ROOT=${NNGIPC_NNG_ROOT}")
+        message(FATAL_ERROR
+            "BUILD_WITH_NNG=OFF requires NNGIPC_NNG_ROOT with include/nng/nng.h and lib/libnng.so")
     endif()
     add_library(nng SHARED IMPORTED GLOBAL)
     set_target_properties(nng PROPERTIES
         IMPORTED_LOCATION "${NNGIPC_NNG_ROOT}/lib/libnng.so"
         INTERFACE_INCLUDE_DIRECTORIES "${NNGIPC_NNG_ROOT}/include")
-endif ()
+endif() # BUILD_WITH_NNG
 
 add_library(nngipc_handler SHARED
     NngIpcResponseHandler.cpp
@@ -93,17 +99,19 @@ endif ()
 add_executable(nngipc_pubsub_forwarder NngIpcPubsubForwarder.c)
 target_link_libraries(nngipc_pubsub_forwarder PRIVATE nngipc_handler)
 
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT NNGIPC_NNG_ROOT)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     file(RELATIVE_PATH ipc_install_lib_from_bin
         "${CMAKE_INSTALL_FULL_BINDIR}" "${CMAKE_INSTALL_FULL_LIBDIR}")
-    set_target_properties(nngipc_handler PROPERTIES INSTALL_RPATH "$ORIGIN")
     set_target_properties(nngipc_pubsub_forwarder PROPERTIES
         INSTALL_RPATH "$ORIGIN/${ipc_install_lib_from_bin}")
-    if(BUILD_EXAMPLES)
+    if(BUILD_WITH_NNG)
+        set_target_properties(nngipc_handler PROPERTIES INSTALL_RPATH "$ORIGIN")
+    endif()
+    if(BUILD_WITH_NNG AND BUILD_EXAMPLES)
         set_target_properties(pubsub_forwarder PROPERTIES
             INSTALL_RPATH "$ORIGIN/${ipc_install_lib_from_bin}")
     endif()
-endif()
+endif() # Linux
 
 install(TARGETS nngipc_pubsub_forwarder
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
